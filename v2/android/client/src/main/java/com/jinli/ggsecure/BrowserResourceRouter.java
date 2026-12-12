@@ -1,11 +1,13 @@
 package com.jinli.ggsecure;
 
 import android.net.Uri;
+import android.util.Log;
 import android.webkit.CookieManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -19,6 +21,7 @@ import java.util.function.Supplier;
 /** WebView resource decisions and response construction, independent of Activity UI. */
 final class BrowserResourceRouter implements BrowserWebViewController.ResourceHost {
     private static final String START_URL = RuntimeNames.startUrl();
+    private static final String LOG_TAG = "GGROUTE";
     private final Supplier<RuntimePayload> payload;
     private final Supplier<String> userAgent;
 
@@ -34,9 +37,10 @@ final class BrowserResourceRouter implements BrowserWebViewController.ResourceHo
             return NativeRuntimeBridge.directEngine(true,
                     current == null ? "" : current.versionName());
         }
+        // RuntimePayload exists only after the signed delivery and all five
+        // bundle/entry integrity checks have succeeded. Do not hard-code JS versions.
         return BuildConfig.EDGEONE_CANDIDATE && current != null &&
-                (current.versionName().startsWith("1.4.1") ||
-                        current.versionName().startsWith("1.5.1"));
+                current.versionName() != null && !current.versionName().trim().isEmpty();
     }
 
     String startUrl() {
@@ -54,9 +58,10 @@ final class BrowserResourceRouter implements BrowserWebViewController.ResourceHo
                     url, RuntimeNames.virtualGameUrl(), request.isForMainFrame(),
                     request.getMethod(), request.getUrl().getScheme(),
                     request.getUrl().getHost(), accept);
+            Log.i(LOG_TAG, "route=" + route + " direct=" + direct +
+                    " url=" + safeLogUrl(url));
             switch (route) {
-                case 1: return memoryGameResponse();
-                case 2: return emptyOfficialEngineResponse();
+                case 1: return memoryGameResponse(url);
                 case 3: return forbiddenCoreResponse();
                 case 4: return rewriteEdgeOnePage(request);
                 default: return null;
@@ -64,7 +69,7 @@ final class BrowserResourceRouter implements BrowserWebViewController.ResourceHo
         }
         // Both the upstream official URL and the virtual URL must serve the
         // same verified game.js bytes from the authorized runtime payload.
-        if (isOfficialEngineRequest(url) || isEngineRequest(url)) return memoryGameResponse();
+        if (isOfficialEngineRequest(url) || isEngineRequest(url)) return memoryGameResponse(url);
         if (directEngine()) {
             if (shouldRewriteEdgeOnePage(request)) return rewriteEdgeOnePage(request);
             return null;
@@ -73,20 +78,28 @@ final class BrowserResourceRouter implements BrowserWebViewController.ResourceHo
         return null;
     }
 
-    private WebResourceResponse memoryGameResponse() {
+    private WebResourceResponse memoryGameResponse(String url) {
         RuntimePayload current = payload.get();
-        if (current == null) return unavailableGameResponse();
+        if (current == null) {
+            Log.w(LOG_TAG, "engine unavailable payload=null url=" + safeLogUrl(url));
+            return unavailableGameResponse();
+        }
         final int size;
         final InputStream stream;
         try {
             // WebView may intercept off the main thread; couple length and open.
             synchronized (current) {
                 size = current.gameSize();
+                if (size <= 0) throw new IllegalStateException("Verified game.js size is empty");
                 stream = current.openGameStream();
             }
-        } catch (IllegalStateException error) {
+        } catch (IllegalStateException | IllegalArgumentException error) {
+            Log.e(LOG_TAG, "engine open failed url=" + safeLogUrl(url) +
+                    " error=" + error.getClass().getSimpleName() + ":" + error.getMessage(), error);
             return unavailableGameResponse();
         }
+        Log.i(LOG_TAG, "engine bytes=" + size + " url=" + safeLogUrl(url));
+        InputStream loggedStream = new EngineLoggingInputStream(stream, url, size);
         Map<String, String> headers = new HashMap<>();
         headers.put("Cache-Control", "no-store, no-cache, max-age=0");
         headers.put("Pragma", "no-cache");
@@ -94,7 +107,60 @@ final class BrowserResourceRouter implements BrowserWebViewController.ResourceHo
         headers.put("Access-Control-Allow-Origin", "*");
         headers.put("Content-Length", String.valueOf(size));
         return new WebResourceResponse("application/javascript", "UTF-8", 200,
-                "OK", headers, stream);
+                "OK", headers, loggedStream);
+    }
+
+    private static String safeLogUrl(String url) {
+        if (url == null) return "";
+        int end = url.length();
+        int query = url.indexOf('?');
+        int fragment = url.indexOf('#');
+        if (query >= 0 && query < end) end = query;
+        if (fragment >= 0 && fragment < end) end = fragment;
+        return url.substring(0, Math.min(end, 512));
+    }
+
+    /** Counts bytes actually consumed by WebView, not just the manifest size. */
+    private static final class EngineLoggingInputStream extends FilterInputStream {
+        private final String url;
+        private final int expected;
+        private long delivered;
+        private boolean reported;
+
+        EngineLoggingInputStream(InputStream source, String url, int expected) {
+            super(source);
+            this.url = url;
+            this.expected = expected;
+        }
+
+        private void report() {
+            if (reported) return;
+            reported = true;
+            Log.i(LOG_TAG, "engine delivered bytes=" + delivered +
+                    " expected=" + expected + " url=" + safeLogUrl(url));
+        }
+
+        @Override
+        public int read() throws IOException {
+            int value = super.read();
+            if (value >= 0) delivered++;
+            else report();
+            return value;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            int count = super.read(buffer, offset, length);
+            if (count > 0) delivered += count;
+            else if (count < 0) report();
+            return count;
+        }
+
+        @Override
+        public void close() throws IOException {
+            report();
+            super.close();
+        }
     }
 
     private static WebResourceResponse unavailableGameResponse() {
@@ -108,18 +174,6 @@ final class BrowserResourceRouter implements BrowserWebViewController.ResourceHo
         return new WebResourceResponse("text/plain", "UTF-8", 403,
                 "Blocked", java.util.Collections.singletonMap("Cache-Control", "no-store"),
                 new ByteArrayInputStream(new byte[0]));
-    }
-
-    private static WebResourceResponse emptyOfficialEngineResponse() {
-        byte[] body = "window.__gg_official_engine_blocked__=true;".getBytes(
-                StandardCharsets.UTF_8);
-        Map<String, String> headers = new HashMap<>();
-        headers.put("Cache-Control", "no-store, no-cache, max-age=0");
-        headers.put("Pragma", "no-cache");
-        headers.put("X-Content-Type-Options", "nosniff");
-        headers.put("Content-Length", String.valueOf(body.length));
-        return new WebResourceResponse("application/javascript", "UTF-8", 200,
-                "OK", headers, new ByteArrayInputStream(body));
     }
 
     private boolean shouldRewriteEdgeOnePage(WebResourceRequest request) {
