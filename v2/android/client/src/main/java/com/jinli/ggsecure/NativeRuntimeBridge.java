@@ -40,7 +40,7 @@ final class NativeRuntimeBridge {
 
     static native boolean suppressedReadyAlert(String message);
 
-    /** 0 pass; 1 native runtime; 2 empty official engine; 3 blocked; 4 rewrite HTML. */
+    /** 0 pass; 1 verified runtime engine; 3 blocked; 4 rewrite HTML. */
     static native int resourceRoute(boolean directEngine, String url, String virtualGameUrl,
                                     boolean mainFrame, String method, String scheme,
                                     String host, String accept);

@@ -53,17 +53,15 @@ int main() {
         !gg::isEdgeOneDirectEngine(true, "1.4.6-1.0.43") ||
         !gg::isEdgeOneDirectEngine(true, "1.4.9-1.0.43") ||
         !gg::isEdgeOneDirectEngine(true, "1.5.1-1.0.43") ||
-        gg::isEdgeOneDirectEngine(true, "1.5.1") ||
-        gg::isEdgeOneDirectEngine(true, "1.5.10-1.0.43") ||
-        gg::isEdgeOneDirectEngine(true, "1.4.9") ||
-        gg::isEdgeOneDirectEngine(true, "1.4.90-1.0.43") ||
-        gg::isEdgeOneDirectEngine(true, "1.4.6") ||
-        gg::isEdgeOneDirectEngine(true, "1.4.60-1.0.43") ||
-        gg::isEdgeOneDirectEngine(true, "1.1.4-1.0.5") ||
-        gg::isEdgeOneDirectEngine(false, "1.4.6-1.0.43") ||
-        gg::isEdgeOneDirectEngine(false, "1.4.9-1.0.43") ||
-        gg::isEdgeOneDirectEngine(false, "1.4.1-1.0.41")) {
-        throw std::runtime_error("Native direct-engine version policy drift");
+        !gg::isEdgeOneDirectEngine(true, "1.7.5") ||
+        !gg::isEdgeOneDirectEngine(true, "1.7.6") ||
+        !gg::isEdgeOneDirectEngine(true, "1.7.7") ||
+        !gg::isEdgeOneDirectEngine(true, "1.7.8-diag") ||
+        !gg::isEdgeOneDirectEngine(true, "2.0.0-custom") ||
+        gg::isEdgeOneDirectEngine(true, "") ||
+        gg::isEdgeOneDirectEngine(true, " \t\r\n") ||
+        gg::isEdgeOneDirectEngine(false, "1.7.8-diag")) {
+        throw std::runtime_error("Verified-runtime direct-engine policy drift");
     }
     const std::string official =
         "https://C2.CGYouXi.com/website/hfplayer/abc/bin/official/game.JS";
@@ -86,7 +84,8 @@ int main() {
     check(ResourceRoute::pass, false, "https://m.66rpg.com/");
     check(ResourceRoute::pass, true,
           "https://raw.githubusercontent.com/xianyumht-cmd/gams/main/game-engine/y.js");
-    check(ResourceRoute::rewriteHtml, true, "https://m.66rpg.com/game",
+    const bool diagDirect = gg::isEdgeOneDirectEngine(true, "1.7.8-diag");
+    check(ResourceRoute::rewriteHtml, diagDirect, "https://m.66rpg.com/game",
           true, "gEt", "HTTPS", "M.66RPG.COM", "text/*, TEXT/HTML;q=0.8");
     check(ResourceRoute::rewriteHtml, true, "https://www.66rpg.com/",
           true, "GET", "https", "www.66rpg.com", "text/html");

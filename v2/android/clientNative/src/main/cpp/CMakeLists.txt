@@ -8,4 +8,4 @@ target_compile_options(ggnative PRIVATE -Wall -Wextra -Werror
 target_link_options(ggnative PRIVATE
     -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack
     -Wl,--gc-sections -Wl,--exclude-libs,ALL)
-target_link_libraries(ggnative PRIVATE z)
+target_link_libraries(ggnative PRIVATE z log)

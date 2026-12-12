@@ -10,7 +10,6 @@ namespace gg {
 enum class ResourceRoute : int {
     pass = 0,
     runtimeEngine = 1,
-    emptyOfficialEngine = 2,
     forbiddenCore = 3,
     rewriteHtml = 4,
 };

@@ -84,8 +84,8 @@ jobs:
             version="$INPUT_NAME"
           elif [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/heads/release/gg-3.2.1-native149-20261116" ]]; then
             # Owner-authorized one-time release build; offline signer remains mandatory.
-            code=10033
-            version="3.2.2"
+            code=10034
+            version="3.2.3"
           else
             # PR/push validation only; never distribute these preview versions.
             code=$((300000 + GITHUB_RUN_NUMBER))
@@ -133,12 +133,12 @@ jobs:
             printf 'version_code=%s\nversion_name=%s\n' "$GG_PROD_CODE" "$GG_PROD_VERSION"
             printf 'distribution_allowed=false-until-official-sign-and-device-smoke\n'
           } > dist/BUILD-METADATA.txt
-          printf '%s\n' 'GG 3.2.2 / versionCode 10033: official-local production signing kit.' \
+          printf '%s\n' 'GG 3.2.3 / versionCode 10034: official-local production signing kit.' \
             'This APK is UNSIGNED and cannot be installed until officially signed.' \
             'Unpack the entire ZIP together with the included Sign-GG-Official-APK.ps1.' \
             'On your own Windows computer run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\Sign-GG-Official-APK.ps1' \
             'The helper verifies the SHA256SUMS and pinned GG certificate; private JKS stays local.' \
-            'This baseline includes the 1.4.9-* and 1.5.1-* native routing compatibility; JS stays on EdgeOne.' \
+            'This baseline enables direct-engine HTML compatibility for any non-empty version from a verified runtime payload; JS stays on EdgeOne.' \
             'Commercial third-party packer integration is not configured; do not claim commercial shelling.' \
             > dist/READ-ME-FIRST.txt
       - name: Prove that a different valid APK certificate is rejected

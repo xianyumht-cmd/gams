@@ -3,6 +3,10 @@
 #include <stdexcept>
 #include <string>
 
+#if defined(__ANDROID__)
+#include <android/log.h>
+#endif
+
 namespace gg {
 namespace {
 
@@ -24,19 +28,31 @@ void append(std::vector<std::uint8_t>& out, std::string_view data) {
     out.insert(out.end(), data.begin(), data.end());
 }
 
+void logRoute(ResourceRoute route, bool directEngine, std::string_view url) {
+#if defined(__ANDROID__)
+    std::size_t safeLength = url.find_first_of("?#");
+    if (safeLength == std::string_view::npos) safeLength = url.size();
+    if (safeLength > 512) safeLength = 512;
+    const char* safeUrl = safeLength == 0 ? "" : url.data();
+    __android_log_print(ANDROID_LOG_INFO, "GGROUTE",
+            "route=%d direct=%d url=%.*s",
+            static_cast<int>(route), directEngine ? 1 : 0,
+            static_cast<int>(safeLength), safeUrl);
+#else
+    (void) route;
+    (void) directEngine;
+    (void) url;
+#endif
+}
+
 }  // namespace
 
 bool isEdgeOneDirectEngine(bool candidate, std::string_view runtimeVersion) {
-    // The cloud manifest supplies the noname/game pair as "noname-game".
-    // Explicitly supported runtime families use the same native engine routing
-    // and HTML compatibility path. The APK does not embed/control JS assets.
-    // Opt in per verified compatibility family rather than treating every
-    // unknown JS release as direct-engine compatible.
-    if (!candidate) return false;
-    return runtimeVersion.substr(0, 6) == "1.4.1-" ||
-           runtimeVersion.substr(0, 6) == "1.4.6-" ||
-           runtimeVersion.substr(0, 6) == "1.4.9-" ||
-           runtimeVersion.substr(0, 6) == "1.5.1-";
+    // The caller supplies a RuntimePayload only after authorization and the
+    // bundle, noname.js and game.js integrity checks have succeeded. Compatibility
+    // is therefore tied to a verified runtime, not a hard-coded JS version list.
+    return candidate &&
+           runtimeVersion.find_first_not_of(" \t\r\n") != std::string_view::npos;
 }
 
 bool shouldReloadBrowser(bool browserVisible, std::int64_t backgroundAtMs,
@@ -88,25 +104,32 @@ ResourceRoute routeWebResource(bool directEngine, std::string_view url,
     const bool runtimeEngine = lowerUrl == asciiLower(virtualGameUrl) ||
         contains(lowerUrl, "gams-script-edge.2320006072.workers.dev/engine/stable.js") ||
         contains(lowerUrl, "space-z.ai/game.js");
-    // Route both upstream and virtual engine URLs to the same verified payload.
-    if (official || runtimeEngine) return ResourceRoute::runtimeEngine;
+    const bool forbiddenCore =
+        contains(lowerUrl, "raw.githubusercontent.com/xianyumht-cmd/gams") &&
+        (contains(lowerUrl, "/remote-script/") || contains(lowerUrl, "/game-engine/"));
+    const bool shouldLog = mainFrame || official || runtimeEngine || forbiddenCore;
+    const auto finish = [&](ResourceRoute route) {
+        if (shouldLog) logRoute(route, directEngine, url);
+        return route;
+    };
+
+    // These engine URLs always map to the verified game.js in RuntimePayload.
+    // This decision is independent of the HTML compatibility mode.
+    if (official || runtimeEngine) return finish(ResourceRoute::runtimeEngine);
 
     if (directEngine) {
         if (mainFrame && asciiLower(method) == "get" && asciiLower(scheme) == "https") {
             const std::string lowerHost = asciiLower(host);
             if (isTargetSiteHost(lowerHost) &&
                 contains(asciiLower(accept), "text/html")) {
-                return ResourceRoute::rewriteHtml;
+                return finish(ResourceRoute::rewriteHtml);
             }
         }
-        return ResourceRoute::pass;
+        return finish(ResourceRoute::pass);
     }
 
-    if (contains(lowerUrl, "raw.githubusercontent.com/xianyumht-cmd/gams") &&
-        (contains(lowerUrl, "/remote-script/") || contains(lowerUrl, "/game-engine/"))) {
-        return ResourceRoute::forbiddenCore;
-    }
-    return ResourceRoute::pass;
+    if (forbiddenCore) return finish(ResourceRoute::forbiddenCore);
+    return finish(ResourceRoute::pass);
 }
 
 std::vector<std::uint8_t> wrapControlScript(
