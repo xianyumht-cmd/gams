@@ -35,7 +35,8 @@ bool isEdgeOneDirectEngine(bool candidate, std::string_view runtimeVersion) {
     if (!candidate) return false;
     return runtimeVersion.substr(0, 6) == "1.4.1-" ||
            runtimeVersion.substr(0, 6) == "1.4.6-" ||
-           runtimeVersion.substr(0, 6) == "1.4.9-";
+           runtimeVersion.substr(0, 6) == "1.4.9-" ||
+           runtimeVersion.substr(0, 6) == "1.5.1-";
 }
 
 bool shouldReloadBrowser(bool browserVisible, std::int64_t backgroundAtMs,
@@ -84,8 +85,13 @@ ResourceRoute routeWebResource(bool directEngine, std::string_view url,
     const std::string lowerUrl = asciiLower(url);
     const bool official = contains(lowerUrl, "c2.cgyouxi.com/website/hfplayer/") &&
                           contains(lowerUrl, "/bin/official/game.js");
+    const bool runtimeEngine = lowerUrl == asciiLower(virtualGameUrl) ||
+        contains(lowerUrl, "gams-script-edge.2320006072.workers.dev/engine/stable.js") ||
+        contains(lowerUrl, "space-z.ai/game.js");
+    // Route both upstream and virtual engine URLs to the same verified payload.
+    if (official || runtimeEngine) return ResourceRoute::runtimeEngine;
+
     if (directEngine) {
-        if (official) return ResourceRoute::runtimeEngine;
         if (mainFrame && asciiLower(method) == "get" && asciiLower(scheme) == "https") {
             const std::string lowerHost = asciiLower(host);
             if (isTargetSiteHost(lowerHost) &&
@@ -96,12 +102,6 @@ ResourceRoute routeWebResource(bool directEngine, std::string_view url,
         return ResourceRoute::pass;
     }
 
-    if (official) return ResourceRoute::emptyOfficialEngine;
-    if (lowerUrl == asciiLower(virtualGameUrl) ||
-        contains(lowerUrl, "gams-script-edge.2320006072.workers.dev/engine/stable.js") ||
-        contains(lowerUrl, "space-z.ai/game.js")) {
-        return ResourceRoute::runtimeEngine;
-    }
     if (contains(lowerUrl, "raw.githubusercontent.com/xianyumht-cmd/gams") &&
         (contains(lowerUrl, "/remote-script/") || contains(lowerUrl, "/game-engine/"))) {
         return ResourceRoute::forbiddenCore;

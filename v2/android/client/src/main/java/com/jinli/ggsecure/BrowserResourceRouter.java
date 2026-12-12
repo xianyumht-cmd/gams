@@ -35,7 +35,8 @@ final class BrowserResourceRouter implements BrowserWebViewController.ResourceHo
                     current == null ? "" : current.versionName());
         }
         return BuildConfig.EDGEONE_CANDIDATE && current != null &&
-                current.versionName().startsWith("1.4.1");
+                (current.versionName().startsWith("1.4.1") ||
+                        current.versionName().startsWith("1.5.1"));
     }
 
     String startUrl() {
@@ -61,13 +62,13 @@ final class BrowserResourceRouter implements BrowserWebViewController.ResourceHo
                 default: return null;
             }
         }
+        // Both the upstream official URL and the virtual URL must serve the
+        // same verified game.js bytes from the authorized runtime payload.
+        if (isOfficialEngineRequest(url) || isEngineRequest(url)) return memoryGameResponse();
         if (directEngine()) {
-            if (isOfficialEngineRequest(url)) return memoryGameResponse();
             if (shouldRewriteEdgeOnePage(request)) return rewriteEdgeOnePage(request);
             return null;
         }
-        if (isOfficialEngineRequest(url)) return emptyOfficialEngineResponse();
-        if (isEngineRequest(url)) return memoryGameResponse();
         if (isForbiddenCoreRequest(url)) return forbiddenCoreResponse();
         return null;
     }

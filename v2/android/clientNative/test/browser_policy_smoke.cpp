@@ -52,6 +52,9 @@ int main() {
     if (!gg::isEdgeOneDirectEngine(true, "1.4.1-1.0.41") ||
         !gg::isEdgeOneDirectEngine(true, "1.4.6-1.0.43") ||
         !gg::isEdgeOneDirectEngine(true, "1.4.9-1.0.43") ||
+        !gg::isEdgeOneDirectEngine(true, "1.5.1-1.0.43") ||
+        gg::isEdgeOneDirectEngine(true, "1.5.1") ||
+        gg::isEdgeOneDirectEngine(true, "1.5.10-1.0.43") ||
         gg::isEdgeOneDirectEngine(true, "1.4.9") ||
         gg::isEdgeOneDirectEngine(true, "1.4.90-1.0.43") ||
         gg::isEdgeOneDirectEngine(true, "1.4.6") ||
@@ -65,10 +68,14 @@ int main() {
     const std::string official =
         "https://C2.CGYouXi.com/website/hfplayer/abc/bin/official/game.JS";
     check(ResourceRoute::runtimeEngine, true, official);
-    check(ResourceRoute::emptyOfficialEngine, false, official);
+    check(ResourceRoute::runtimeEngine, false, official);
+    check(ResourceRoute::runtimeEngine, true, kVirtual);
     check(ResourceRoute::runtimeEngine, false, kVirtual);
+    check(ResourceRoute::runtimeEngine, true,
+          "https://gams-script-edge.2320006072.workers.dev/engine/stable.js?x=1");
     check(ResourceRoute::runtimeEngine, false,
           "https://gams-script-edge.2320006072.workers.dev/engine/stable.js?x=1");
+    check(ResourceRoute::runtimeEngine, true, "https://space-z.ai/game.js");
     check(ResourceRoute::runtimeEngine, false, "https://space-z.ai/game.js");
     check(ResourceRoute::forbiddenCore, false,
           "https://raw.githubusercontent.com/xianyumht-cmd/gams/main/remote-script/x.js");
@@ -77,7 +84,6 @@ int main() {
     check(ResourceRoute::pass, false,
           "https://raw.githubusercontent.com/xianyumht-cmd/gams/main/readme.md");
     check(ResourceRoute::pass, false, "https://m.66rpg.com/");
-    check(ResourceRoute::pass, true, kVirtual);
     check(ResourceRoute::pass, true,
           "https://raw.githubusercontent.com/xianyumht-cmd/gams/main/game-engine/y.js");
     check(ResourceRoute::rewriteHtml, true, "https://m.66rpg.com/game",
